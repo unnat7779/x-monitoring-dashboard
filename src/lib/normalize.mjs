@@ -111,7 +111,9 @@ function resolveAuthor(tweet) {
     tweet.user?.profile_image_url ||
     tweet.user?.profile_image_url_https ||
     tweet.user?.profileImageUrl ||
+    tweet.user?.profilePicture ||
     tweet.author?.profile_image_url ||
+    tweet.author?.profilePicture ||
     '';
 
   return {
@@ -141,7 +143,7 @@ export function extractMedia(tweet) {
     })
   );
 
-  (tweet.extended_entities?.media || []).forEach((m) =>
+  (tweet.extended_entities?.media || tweet.extendedEntities?.media || []).forEach((m) =>
     push({
       type: m.type || 'photo',
       url: m.media_url_https || m.media_url || m.url,
@@ -184,9 +186,18 @@ export function normalizeTweet(tweet, meta = {}) {
         tweet.public_metrics?.like_count ||
         tweet.favorite_count ||
         tweet.like_count ||
+        tweet.likeCount ||
         0,
-      retweets: tweet.public_metrics?.retweet_count || tweet.retweet_count || 0,
-      replies: tweet.public_metrics?.reply_count || tweet.reply_count || 0,
+      retweets:
+        tweet.public_metrics?.retweet_count ||
+        tweet.retweet_count ||
+        tweet.retweetCount ||
+        0,
+      replies:
+        tweet.public_metrics?.reply_count ||
+        tweet.reply_count ||
+        tweet.replyCount ||
+        0,
     },
     rule_id: meta.rule_id || '',
     rule_tag: meta.rule_tag || '',

@@ -60,7 +60,11 @@ export async function POST(request) {
   } catch {
     return NextResponse.json({ status: 'ok', note: 'validation ping accepted' });
   }
-  if (!payload || (typeof payload === 'object' && Object.keys(payload).length === 0)) {
+  if (
+    !payload ||
+    (typeof payload === 'object' && Object.keys(payload).length === 0) ||
+    payload.event_type === 'test_webhook_url'
+  ) {
     return NextResponse.json({ status: 'ok', note: 'validation ping accepted' });
   }
 

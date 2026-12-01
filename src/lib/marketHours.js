@@ -17,6 +17,13 @@ export function istMinuteOfDay(date = new Date()) {
   return ist.getUTCHours() * 60 + ist.getUTCMinutes();
 }
 
+/** True Monday–Friday in IST (Indian equity trading weekdays). */
+export function isISTWeekday(date = new Date()) {
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  const day = ist.getUTCDay();
+  return day >= 1 && day <= 5;
+}
+
 export function isMarketHours(date = new Date(), extraMinutes = 0) {
   const m = istMinuteOfDay(date);
   return m >= MARKET_OPEN_MIN && m < MARKET_CLOSE_MIN + extraMinutes;
