@@ -30,6 +30,18 @@ const MONITORED_ACCOUNTS = [
   { handle: 'Sharad9Dubey', name: 'Sharad Dubey', color: '#c084fc' },
   { handle: 'LakshmanRoy1', name: 'Lakshman Roy', color: '#c084fc' },
   { handle: 'shukla_tarun', name: 'Tarun Shukla', color: '#c084fc' },
+  { handle: 'arvindgunasekar', name: 'Arvind Gunasekar', color: '#38bdf8' },
+  { handle: 'MattooShashank', name: 'Shashank Mattoo', color: '#38bdf8' },
+  { handle: 'CBIHeadquarters', name: 'CBI', color: '#ef4444' },
+  { handle: 'dipakdashTOI', name: 'Dipak K Dash', color: '#38bdf8' },
+  { handle: 'idrwalerts', name: 'IDRW', color: '#f59e0b' },
+  { handle: 'alpha_defense', name: 'Alpha Defense', color: '#f59e0b' },
+  { handle: 'shankar_news18', name: 'Shankar Anand', color: '#38bdf8' },
+  { handle: 'talktotarun', name: 'Tarun Sharma', color: '#ef4444' },
+  { handle: 'Shrimichoudhary', name: 'Shrimi Choudhary', color: '#10b981' },
+  { handle: 'AshmitTejKumar', name: 'Ashmit Kumar', color: '#0284c7' },
+  { handle: 'BhutaniChetan', name: 'Chetan Bhutani', color: '#38bdf8' },
+  { handle: 'upmanyutrivedi', name: 'Upmanyu', color: '#8b5cf6' },
 ];
 
 function getAccountMeta(tweet) {

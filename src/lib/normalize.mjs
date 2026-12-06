@@ -20,6 +20,18 @@ const KNOWN_USERS_BY_ID = {
 
 // Last-resort matching when a payload carries neither a usable ID nor handle.
 const NAME_HINTS = [
+  [/arvind\s*gunasekar/, 'arvindgunasekar', 'Arvind Gunasekar'],
+  [/shashank\s*mattoo/, 'MattooShashank', 'Shashank Mattoo'],
+  [/\bcbi\b/, 'CBIHeadquarters', 'CBI'],
+  [/dipak.*dash/, 'dipakdashTOI', 'Dipak K Dash'],
+  [/\bidrw\b/, 'idrwalerts', 'IDRW'],
+  [/alpha\s*defen[cs]e/, 'alpha_defense', 'Alpha Defense'],
+  [/shankar\s*anand/, 'shankar_news18', 'Shankar Anand'],
+  [/tarun\s*sharma/, 'talktotarun', 'Tarun Sharma'],
+  [/shrimi\s*choudhary/, 'Shrimichoudhary', 'Shrimi Choudhary'],
+  [/ashmit\s*kumar/, 'AshmitTejKumar', 'Ashmit Kumar'],
+  [/chetan\s*bhutani/, 'BhutaniChetan', 'Chetan Bhutani'],
+  [/upmanyu/, 'upmanyutrivedi', 'Upmanyu'],
   [/\bani\b/, 'ANI', 'ANI News'],
   [/yatin/, 'YatinMota', 'Yatin Mota'],
   [/darshan/, 'darshanvmehta1', 'Darshan Mehta'],

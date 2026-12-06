@@ -35,7 +35,11 @@ const PUSHER_CHANNEL = 'x-monitor';
 
 let pusherWs = null;
 let pusherConnected = false;
+let pusherSubscribed = false;
 let pusherReconnectTimer = null;
+let pusherPingTimer = null;
+let lastPusherActivityAt = 0;
+let lastSafetyPollAt = 0;
 
 // Market window, minutes since IST midnight. Half-open: [09:00, 15:30).
 // Retention: everything since the most recent 08:55 IST — yesterday's posts
@@ -89,6 +93,18 @@ const ACCOUNT_META = {
   sharad9dubey: 'Sharad Dubey',
   lakshmanroy1: 'Lakshman Roy',
   shukla_tarun: 'Tarun Shukla',
+  arvindgunasekar: 'Arvind Gunasekar',
+  mattooshashank: 'Shashank Mattoo',
+  cbiheadquarters: 'CBI',
+  dipakdashtoi: 'Dipak K Dash',
+  idrwalerts: 'IDRW',
+  alpha_defense: 'Alpha Defense',
+  shankar_news18: 'Shankar Anand',
+  talktotarun: 'Tarun Sharma',
+  shrimichoudhary: 'Shrimi Choudhary',
+  ashmittejkumar: 'Ashmit Kumar',
+  bhutanichetan: 'Chetan Bhutani',
+  upmanyutrivedi: 'Upmanyu',
 };
 
 function getAccountName(username) {
@@ -454,6 +470,43 @@ function clearBadge() {
 // PUSHER REAL-TIME WEBSOCKET (Sub-500ms Push Updates)
 // ═══════════════════════════════════════════════════════════════════════════
 
+function startPusherHeartbeat() {
+  stopPusherHeartbeat();
+  pusherPingTimer = setInterval(() => {
+    if (!pusherWs || pusherWs.readyState !== WebSocket.OPEN) {
+      stopPusherHeartbeat();
+      return;
+    }
+    const silentMs = Date.now() - lastPusherActivityAt;
+    if (silentMs > 45000) {
+      console.warn(`[X-Monitor Pusher] No activity for ${Math.round(silentMs / 1000)}s — resetting zombie WebSocket`);
+      try { pusherWs.close(); } catch {}
+      pusherWs = null;
+      pusherConnected = false;
+      pusherSubscribed = false;
+      stopPusherHeartbeat();
+      if (shouldPoll()) {
+        startPolling();
+        schedulePusherReconnect();
+      }
+      pushStatus('pusher_stale');
+      return;
+    }
+    try {
+      pusherWs.send(JSON.stringify({ event: 'pusher:ping', data: {} }));
+    } catch (err) {
+      console.warn('[X-Monitor Pusher] Ping failed:', err);
+    }
+  }, 25000);
+}
+
+function stopPusherHeartbeat() {
+  if (pusherPingTimer) {
+    clearInterval(pusherPingTimer);
+    pusherPingTimer = null;
+  }
+}
+
 function connectPusher() {
   if (!PUSHER_KEY) return;
   if (pusherWs && (pusherWs.readyState === WebSocket.OPEN || pusherWs.readyState === WebSocket.CONNECTING)) {
@@ -464,16 +517,20 @@ function connectPusher() {
   try {
     const wsUrl = `wss://ws-${PUSHER_CLUSTER}.pusher.com/app/${PUSHER_KEY}?protocol=7&client=js&version=8.4.0`;
     pusherWs = new WebSocket(wsUrl);
+    lastPusherActivityAt = Date.now();
 
     pusherWs.onopen = () => {
+      lastPusherActivityAt = Date.now();
       console.log('[X-Monitor Pusher] WebSocket opened');
     };
 
     pusherWs.onmessage = (event) => {
+      lastPusherActivityAt = Date.now();
       try {
         const msg = JSON.parse(event.data);
         if (msg.event === 'pusher:connection_established') {
           pusherConnected = true;
+          pusherSubscribed = false;
           console.log(`[X-Monitor Pusher] Connected, subscribing to ${PUSHER_CHANNEL}...`);
           pusherWs.send(
             JSON.stringify({
@@ -481,14 +538,19 @@ function connectPusher() {
               data: { channel: PUSHER_CHANNEL },
             })
           );
-          // With Pusher active, stop polling completely to burn 0 Vercel credits.
-          // Pusher delivers all live posts in real time.
-          // We run ONE single initial poll now to catch up on any missed history.
+          startPusherHeartbeat();
+          // With Pusher active, stop fast polling and run one immediate catch-up.
           stopPolling();
+          lastSafetyPollAt = Date.now();
           pollOnce();
           pushStatus('pusher_connected');
+        } else if (msg.event === 'pusher_internal:subscription_succeeded') {
+          pusherSubscribed = true;
+          console.log(`[X-Monitor Pusher] Subscribed to ${PUSHER_CHANNEL}`);
         } else if (msg.event === 'pusher:ping') {
           pusherWs.send(JSON.stringify({ event: 'pusher:pong', data: {} }));
+        } else if (msg.event === 'pusher:pong') {
+          // Heartbeat acknowledged; lastPusherActivityAt already refreshed above.
         } else if (msg.event === 'new-tweets') {
           const payload = typeof msg.data === 'string' ? JSON.parse(msg.data) : msg.data;
           const tweets = Array.isArray(payload?.tweets)
@@ -507,6 +569,8 @@ function connectPusher() {
 
     pusherWs.onclose = () => {
       pusherConnected = false;
+      pusherSubscribed = false;
+      stopPusherHeartbeat();
       console.log('[X-Monitor Pusher] Disconnected — falling back to polling');
       currentIntervalMs = POLL_INTERVAL_MS;
       if (shouldPoll()) {
@@ -527,6 +591,7 @@ function connectPusher() {
 }
 
 function disconnectPusher() {
+  stopPusherHeartbeat();
   if (pusherReconnectTimer) {
     clearTimeout(pusherReconnectTimer);
     pusherReconnectTimer = null;
@@ -536,6 +601,7 @@ function disconnectPusher() {
     pusherWs = null;
   }
   pusherConnected = false;
+  pusherSubscribed = false;
 }
 
 function schedulePusherReconnect() {
@@ -683,7 +749,13 @@ function reconcile(reason = '') {
   }
   if (shouldPoll()) {
     connectPusher();
-    if (!pusherConnected) startPolling();
+    if (!pusherConnected) {
+      startPolling();
+    } else if (Date.now() - lastSafetyPollAt >= PUSHER_POLL_INTERVAL_MS) {
+      // Gentle 60s ETag/304 safety net so a dropped WebSocket frame self-heals without manual refresh
+      lastSafetyPollAt = Date.now();
+      pollOnce().catch(() => {});
+    }
   } else {
     stopPolling();
     disconnectPusher();
@@ -802,7 +874,9 @@ chrome.runtime.onConnect.addListener((port) => {
 
     port.onMessage.addListener((msg) => {
       if (msg?.type === 'SET_MODE') setMode(msg.mode, 'panel');
-      // PING needs no handling — receiving it is what keeps the worker alive.
+      else if (msg?.type === 'PING') {
+        try { port.postMessage({ type: 'PONG' }); } catch {}
+      }
     });
 
     port.onDisconnect.addListener(() => {

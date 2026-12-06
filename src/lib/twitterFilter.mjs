@@ -5,7 +5,7 @@
  */
 
 const TWITTERAPI_BASE = 'https://api.twitterapi.io/oapi/tweet_filter';
-const DEFAULT_RULE_TAG = 'equinexx-6-channels';
+const DEFAULT_RULE_TAG_PREFIX = 'equinexx-';
 
 function getApiKey() {
   const key = process.env.TWITTERAPI_IO_KEY || '';
@@ -26,21 +26,29 @@ export async function getFilterRules() {
   return Array.isArray(data.rules) ? data.rules : [];
 }
 
-/** Enable or disable the target tweet_filter rule while preserving its query and interval. */
-export async function setFilterRuleActive(active) {
-  const rules = await getFilterRules();
-  const targetId = process.env.TWITTERAPI_FILTER_RULE_ID;
-  const targetTag = process.env.TWITTERAPI_FILTER_RULE_TAG || DEFAULT_RULE_TAG;
-
-  const rule =
-    (targetId && rules.find((r) => r.rule_id === targetId)) ||
-    rules.find((r) => r.tag === targetTag) ||
-    rules[0];
-
-  if (!rule) {
-    throw new Error('No tweet_filter rule found on TwitterAPI.io account');
+function selectTargetRules(rules) {
+  const activeRules = rules.filter((r) => !r.is_delete);
+  const targetIds = (process.env.TWITTERAPI_FILTER_RULE_ID || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (targetIds.length > 0) {
+    const idSet = new Set(targetIds);
+    return activeRules.filter((r) => idSet.has(r.rule_id));
   }
 
+  const targetTag = (process.env.TWITTERAPI_FILTER_RULE_TAG || '').trim();
+  if (targetTag) {
+    const exact = activeRules.filter((r) => r.tag === targetTag);
+    if (exact.length > 0) return exact;
+    return activeRules.filter((r) => (r.tag || '').startsWith(targetTag));
+  }
+
+  const prefixed = activeRules.filter((r) => (r.tag || '').startsWith(DEFAULT_RULE_TAG_PREFIX));
+  return prefixed.length > 0 ? prefixed : activeRules;
+}
+
+async function setSingleRuleActive(rule, active) {
   const nextEffect = active ? 1 : 0;
   if (rule.is_effect === nextEffect) {
     return {
@@ -79,5 +87,24 @@ export async function setFilterRuleActive(active) {
     tag: rule.tag,
     interval_seconds: rule.interval_seconds,
     run_status: active ? 'running' : 'off',
+  };
+}
+
+/** Enable or disable all configured tweet_filter rules while preserving queries and intervals. */
+export async function setFilterRuleActive(active) {
+  const rules = await getFilterRules();
+  const targetRules = selectTargetRules(rules);
+
+  if (targetRules.length === 0) {
+    throw new Error('No tweet_filter rule found on TwitterAPI.io account');
+  }
+
+  const results = await Promise.all(targetRules.map((rule) => setSingleRuleActive(rule, active)));
+
+  return {
+    changed: results.some((r) => r.changed),
+    active,
+    updatedCount: results.filter((r) => r.changed).length,
+    rules: results,
   };
 }
