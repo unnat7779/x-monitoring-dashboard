@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { setFilterRuleActive, getFilterRules } from '@/lib/twitterFilter.mjs';
-import { isISTWeekday, isMarketOrGraceHours, istMinuteOfDay } from '@/lib/marketHours';
+import { isISTWeekday } from '@/lib/marketHours';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,9 +50,8 @@ async function handleSchedule(request) {
     } else if (action === 'off') {
       shouldEnable = false;
     } else {
-      // Auto mode: Mon–Fri and within 08:50–15:35 IST
-      const m = istMinuteOfDay(now);
-      shouldEnable = isISTWeekday(now) && (isMarketOrGraceHours(now) || (m >= 8 * 60 + 50 && m < 9 * 60));
+      // 24x7 mode: keep tweet_filter rules enabled continuously
+      shouldEnable = true;
     }
 
     const result = await setFilterRuleActive(shouldEnable);
